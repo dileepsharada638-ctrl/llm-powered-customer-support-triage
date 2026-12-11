@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Support Desk{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="{{ url_for('home') }}">
+        <span class="brand-mark" aria-hidden="true">S</span>
+        <span>Support<span class="brand-light">Desk</span></span>
+      </a>
+
+      <div class="nav-caption">Workspace</div>
+      <nav class="side-nav" aria-label="Main navigation">
+        <a class="nav-link {% if request.endpoint == 'home' %}active{% endif %}" href="{{ url_for('home') }}">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="11" width="7" height="10" rx="1.5"/><rect x="3" y="13" width="7" height="8" rx="1.5"/></svg>
+          <span>Dashboard</span>
+        </a>
+        <a class="nav-link" href="{{ url_for('home') }}#submit-ticket">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/><circle cx="12" cy="12" r="9"/></svg>
+          <span>Submit Ticket</span>
+        </a>
+        <a class="nav-link {% if request.endpoint == 'tickets' %}active{% endif %}" href="{{ url_for('tickets') }}">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r=".7"/><circle cx="3.5" cy="12" r=".7"/><circle cx="3.5" cy="18" r=".7"/></svg>
+          <span>All Tickets</span>
+        </a>
+        <a class="nav-link" href="{{ url_for('home') }}#categories">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9h9"/><path d="M19.5 15A8.5 8.5 0 1 1 9 4.5"/></svg>
+          <span>Categories</span>
+        </a>
+        <a class="nav-link" href="{{ url_for('home') }}#teams">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3.5 20a5.5 5.5 0 0 1 11 0M16 5.5a3 3 0 0 1 0 5.8M17 15a5 5 0 0 1 3.5 4.8"/></svg>
+          <span>Teams</span>
+        </a>
+        <a class="nav-link" href="{{ url_for('home') }}#analytics">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 14 4-4 3 3 6-7"/></svg>
+          <span>Analytics</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <div class="sidebar-status"><span class="status-dot"></span> Support workspace</div>
+        <div class="sidebar-version">Customer ticket triage</div>
+      </div>
+    </aside>
+
+    <div class="main-shell">
+      <header class="topbar">
+        <div class="topbar-heading">
+          <div class="eyebrow">Customer support</div>
+          <h1>{% block page_title %}Dashboard{% endblock %}</h1>
+          <p>{% block page_subtitle %}Your support operations at a glance.{% endblock %}</p>
+        </div>
+        <div class="topbar-actions">
+          <time datetime="{{ current_date_iso }}">{{ current_date }}</time>
+          <a class="refresh-button" href="{{ url_for('home') }}" title="Refresh dashboard" aria-label="Refresh dashboard">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4.8 9A7.5 7.5 0 0 1 18 6.5L20 12M4 17v-5h5m10.2 3A7.5 7.5 0 0 1 6 17.5L4 12"/></svg>
+          </a>
+        </div>
+      </header>
+
+      <main class="content">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% for message_type, message_text in messages %}
+            <div class="flash flash-{{ message_type }}" role="status">{{ message_text }}</div>
+          {% endfor %}
+        {% endwith %}
+        {% block content %}{% endblock %}
+      </main>
+      <footer class="app-footer">Support Desk <span>·</span> Customer Support Ticket Triage</footer>
+    </div>
+  </div>
+</body>
+</html>

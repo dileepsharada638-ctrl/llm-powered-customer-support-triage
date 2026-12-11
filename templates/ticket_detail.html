@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+
+{% block title %}Ticket #{{ ticket.id }} | Support Desk{% endblock %}
+{% block page_title %}Ticket #{{ ticket.id }}{% endblock %}
+{% block page_subtitle %}Submitted {{ ticket.created_at }} · Review triage details and update its status.{% endblock %}
+
+{% block content %}
+  <section class="detail-layout">
+    <article class="panel">
+      <div class="panel-heading">
+        <div>
+          <h2>Customer message</h2>
+          <p>Ticket #{{ ticket.id }}</p>
+        </div>
+        <span class="badge status-badge">{{ ticket.status }}</span>
+      </div>
+      <p class="detail-text">{{ ticket.ticket_text }}</p>
+
+      <div class="section-heading"><div><h2>Suggested customer reply</h2></div></div>
+      <div class="reply-box">{{ ticket.reply }}</div>
+    </article>
+
+    <aside class="panel">
+      <div class="panel-heading">
+        <div><h2>Classification</h2><p>Ticket triage details</p></div>
+      </div>
+      <div class="team-list">
+        <div class="team-row"><span class="team-name">Category</span><span class="team-count">{{ ticket.category }}</span></div>
+        <div class="team-row">
+          <span class="team-name">Priority</span>
+          <span class="badge {% if ticket.priority == 'P1' %}priority-p1{% elif ticket.priority == 'P2' %}priority-p2{% elif ticket.priority == 'P3' %}priority-p3{% else %}priority-other{% endif %}">{{ ticket.priority }}</span>
+        </div>
+        <div class="team-row">
+          <span class="team-name">Sentiment</span>
+          <span class="badge {% if ticket.sentiment == 'Positive' %}sentiment-positive{% elif ticket.sentiment == 'Negative' %}sentiment-negative{% else %}sentiment-neutral{% endif %}">{{ ticket.sentiment }}</span>
+        </div>
+        <div class="team-row"><span class="team-name">Assigned team</span><span class="team-count">{{ ticket.team }}</span></div>
+      </div>
+
+      <div class="section-heading"><div><h2>Update status</h2></div></div>
+      <form class="status-form" action="{{ url_for('change_ticket_status', ticket_id=ticket.id) }}" method="post">
+        <div class="field">
+          <label for="status">Ticket status</label>
+          <select id="status" name="status" required>
+            {% if ticket.status not in ["Open", "In Progress", "Resolved", "Closed"] %}
+              <option value="{{ ticket.status }}" selected>{{ ticket.status }}</option>
+            {% endif %}
+            {% for status_option in ["Open", "In Progress", "Resolved", "Closed"] %}
+              <option value="{{ status_option }}" {% if ticket.status == status_option %}selected{% endif %}>{{ status_option }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <button class="submit-button small-button" type="submit">Save status</button>
+      </form>
+      <div class="section-heading">
+        <a class="inline-link" href="{{ url_for('tickets') }}">← Back to all tickets</a>
+      </div>
+    </aside>
+  </section>
+{% endblock %}

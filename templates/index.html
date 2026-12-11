@@ -1,0 +1,264 @@
+{% extends "base.html" %}
+
+{% block title %}Support Desk | Dashboard{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+{% block page_subtitle %}Your support operations at a glance.{% endblock %}
+
+{% block content %}
+  <section class="stats-grid" aria-label="Ticket statistics">
+    <article class="stat-card" style="--tone:#8e7bff;--glow:rgba(142,123,255,.13)">
+      <div class="stat-top">
+        <span class="stat-label">Total tickets</span>
+        <span class="stat-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M7 8h10M7 12h10M7 16h6"/></svg>
+        </span>
+      </div>
+      <div class="stat-value">{% if dashboard_stats %}{{ dashboard_stats.total_tickets }}{% else %}—{% endif %}</div>
+      <div class="stat-note">All recorded requests</div>
+    </article>
+    <article class="stat-card" style="--tone:#ff879d;--glow:rgba(255,113,135,.11)">
+      <div class="stat-top">
+        <span class="stat-label">Urgent tickets</span>
+        <span class="stat-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M12 3 2.8 19a1.4 1.4 0 0 0 1.2 2h16a1.4 1.4 0 0 0 1.2-2L12 3Z"/><path d="M12 9v4M12 17h.01"/></svg>
+        </span>
+      </div>
+      <div class="stat-value">{% if dashboard_stats %}{{ dashboard_stats.urgent_tickets }}{% else %}—{% endif %}</div>
+      <div class="stat-note">Priority P1 and P2</div>
+    </article>
+    <article class="stat-card" style="--tone:#63bdff;--glow:rgba(75,140,255,.11)">
+      <div class="stat-top">
+        <span class="stat-label">Ticket categories</span>
+        <span class="stat-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M12 3v9h9"/><path d="M19.5 15A8.5 8.5 0 1 1 9 4.5"/></svg>
+        </span>
+      </div>
+      <div class="stat-value">{% if dashboard_stats %}{{ dashboard_stats.total_categories }}{% else %}—{% endif %}</div>
+      <div class="stat-note">Distinct categories in tickets</div>
+    </article>
+    <article class="stat-card" style="--tone:#54ddb0;--glow:rgba(66,214,160,.1)">
+      <div class="stat-top">
+        <span class="stat-label">Active support teams</span>
+        <span class="stat-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3.5 20a5.5 5.5 0 0 1 11 0M16 5.5a3 3 0 0 1 0 5.8M17 15a5 5 0 0 1 3.5 4.8"/></svg>
+        </span>
+      </div>
+      <div class="stat-value">{% if dashboard_stats %}{{ dashboard_stats.active_teams }}{% else %}—{% endif %}</div>
+      <div class="stat-note">Teams assigned to tickets</div>
+    </article>
+  </section>
+
+  <section id="analytics">
+    <div class="section-heading">
+      <div>
+        <h2>Ticket analytics</h2>
+        <p>Distribution calculated from saved ticket records.</p>
+      </div>
+    </div>
+    <div class="analytics-grid">
+      <article class="panel" id="categories">
+        <div class="panel-heading">
+          <div>
+            <h2>Category distribution</h2>
+            <p>Ticket volume by classified category</p>
+          </div>
+          <span class="panel-kicker">All tickets</span>
+        </div>
+        {% if category_data %}
+          <div class="category-chart">
+            <div class="donut" role="img" aria-label="Ticket categories shown as a doughnut chart" style="background: conic-gradient({% for category in category_data %}{{ category.color }} {{ category.start }}% {{ category.end }}%{% if not loop.last %}, {% endif %}{% endfor %})">
+              <div class="donut-hole">
+                <strong>{{ dashboard_stats.total_tickets }}</strong>
+                <span>tickets</span>
+              </div>
+            </div>
+            <ul class="legend">
+              {% for category in category_data %}
+                <li>
+                  <span class="legend-swatch" style="background-color:{{ category.color }}"></span>
+                  <span>{{ category.name }}</span>
+                  <span class="legend-count">{{ category.count }}</span>
+                </li>
+              {% endfor %}
+            </ul>
+          </div>
+        {% elif dashboard_error %}
+          <div class="empty-state"><strong>Analytics unavailable</strong>Ticket data could not be loaded.</div>
+        {% else %}
+          <div class="empty-state"><strong>No category data yet</strong>Submitted tickets will appear here.</div>
+        {% endif %}
+      </article>
+
+      <article class="panel">
+        <div class="panel-heading">
+          <div>
+            <h2>Priority distribution</h2>
+            <p>Current ticket load by priority</p>
+          </div>
+          <span class="panel-kicker">P1–P3</span>
+        </div>
+        {% if dashboard_stats and dashboard_stats.total_tickets %}
+          <div class="priority-chart">
+            {% for priority in priority_data %}
+              <div class="bar-row">
+                <span class="bar-label">{{ priority.name }}</span>
+                <div class="bar-track" role="img" aria-label="{{ priority.name }}: {{ priority.count }} tickets">
+                  <div class="bar-fill" style="--bar-color:{{ priority.color }};width:{{ priority.percentage }}%"></div>
+                </div>
+                <span class="bar-count">{{ priority.count }}</span>
+              </div>
+            {% endfor %}
+          </div>
+          <div class="chart-footnote">{{ dashboard_stats.urgent_tickets }} urgent tickets require P1 or P2 attention.</div>
+        {% elif dashboard_error %}
+          <div class="empty-state"><strong>Analytics unavailable</strong>Ticket data could not be loaded.</div>
+        {% else %}
+          <div class="empty-state"><strong>No priority data yet</strong>Priority distribution will appear after tickets are submitted.</div>
+        {% endif %}
+      </article>
+    </div>
+  </section>
+
+  <section class="lower-grid" id="teams">
+    <article class="panel">
+      <div class="panel-heading">
+        <div>
+          <h2>Recent ticket queue</h2>
+          <p>Latest requests with their current triage details</p>
+        </div>
+        <a class="inline-link" href="{{ url_for('tickets') }}">View all tickets →</a>
+      </div>
+      {% if recent_tickets %}
+        <div class="table-wrap">
+          <table class="ticket-table">
+            <thead>
+              <tr>
+                <th>Ticket</th>
+                <th>Category</th>
+                <th>Priority</th>
+                <th>Sentiment</th>
+                <th>Assigned team</th>
+                <th>Suggested reply</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for ticket in recent_tickets %}
+                <tr>
+                  <td><a class="ticket-link" href="{{ url_for('ticket_detail', ticket_id=ticket.id) }}">#{{ ticket.id }}</a></td>
+                  <td>{{ ticket.category or "Uncategorized" }}</td>
+                  <td>
+                    <span class="badge {% if ticket.priority == 'P1' %}priority-p1{% elif ticket.priority == 'P2' %}priority-p2{% elif ticket.priority == 'P3' %}priority-p3{% else %}priority-other{% endif %}">
+                      {{ ticket.priority or "Other" }}
+                    </span>
+                  </td>
+                  <td>
+                    <span class="badge {% if ticket.sentiment == 'Positive' %}sentiment-positive{% elif ticket.sentiment == 'Negative' %}sentiment-negative{% else %}sentiment-neutral{% endif %}">
+                      {{ ticket.sentiment or "Neutral" }}
+                    </span>
+                  </td>
+                  <td>{{ ticket.team or "Unassigned" }}</td>
+                  <td class="reply-preview">
+                    <details>
+                      <summary>View reply</summary>
+                      <p>{{ ticket.reply or "No reply available." }}</p>
+                    </details>
+                  </td>
+                  <td><span class="badge status-badge">{{ ticket.status }}</span></td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% elif dashboard_error %}
+        <div class="empty-state"><strong>Queue unavailable</strong>Ticket data could not be loaded.</div>
+      {% else %}
+        <div class="empty-state"><strong>Your queue is clear</strong>Submitted tickets will appear here.</div>
+      {% endif %}
+    </article>
+
+    <article class="panel">
+      <div class="panel-heading">
+        <div>
+          <h2>Support teams</h2>
+          <p>Teams currently assigned to tickets</p>
+        </div>
+      </div>
+      {% if team_data %}
+        <div class="team-list">
+          {% for team in team_data %}
+            <div class="team-row">
+              <span class="team-name"><span class="team-dot"></span>{{ team.name }}</span>
+              <span class="team-count">{{ team.count }} {% if team.count == 1 %}ticket{% else %}tickets{% endif %}</span>
+            </div>
+          {% endfor %}
+        </div>
+      {% elif dashboard_error %}
+        <div class="empty-state"><strong>Teams unavailable</strong>Ticket data could not be loaded.</div>
+      {% else %}
+        <div class="empty-state"><strong>No teams assigned</strong>Team totals appear when tickets are routed.</div>
+      {% endif %}
+    </article>
+  </section>
+
+  <section class="panel form-panel" id="submit-ticket">
+    <div class="panel-heading">
+      <div>
+        <h2>Submit a customer ticket</h2>
+        <p>Gemini will classify the complaint and suggest a context-aware reply.</p>
+      </div>
+    </div>
+    <form action="{{ url_for('submit_ticket') }}" method="post">
+      <div class="form-grid">
+        <div class="field">
+          <label for="ticket_text">Customer message</label>
+          <textarea id="ticket_text" name="ticket_text" required placeholder="Describe the customer's issue and any relevant details..."></textarea>
+        </div>
+        <button class="submit-button" type="submit">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4 20-7Z"/><path d="M22 2 11 13"/></svg>
+          Classify and submit
+        </button>
+      </div>
+      <p class="helper-text">Your message is sent to the configured Gemini model for classification.</p>
+    </form>
+  </section>
+
+  <section class="panel form-panel sample-generator">
+    <div class="panel-heading">
+      <div>
+        <h2>Generate Sample Tickets</h2>
+        <p>Ask Gemini to create fictional tickets for testing and demonstration.</p>
+      </div>
+    </div>
+    <form id="sample-ticket-form" action="{{ url_for('generate_sample_tickets_route') }}" method="post">
+      <div class="sample-generator-controls">
+        <div class="field">
+          <label for="ticket_count">Number of sample tickets</label>
+          <select id="ticket_count" name="ticket_count" required>
+            <option value="20">20 tickets</option>
+            <option value="30">30 tickets</option>
+            <option value="40">40 tickets</option>
+          </select>
+        </div>
+        <button class="submit-button sample-generate-button" type="submit">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3Z"/><path d="m19 15 .9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z"/></svg>
+          <span>Generate with Gemini</span>
+        </button>
+      </div>
+      <p class="helper-text" id="generation-status" aria-live="polite">
+        Sample tickets are synthetic and will be added alongside your existing tickets.
+      </p>
+    </form>
+  </section>
+
+  <script>
+    document.getElementById("sample-ticket-form").addEventListener("submit", function () {
+      var button = this.querySelector("button[type='submit']");
+      button.disabled = true;
+      button.setAttribute("aria-busy", "true");
+      button.querySelector("span").textContent = "Generating tickets...";
+      document.getElementById("generation-status").textContent =
+        "Gemini is generating and validating your synthetic tickets. Please wait.";
+    });
+  </script>
+{% endblock %}

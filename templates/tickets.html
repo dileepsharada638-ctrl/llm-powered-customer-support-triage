@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+
+{% block title %}All Tickets | Support Desk{% endblock %}
+{% block page_title %}All tickets{% endblock %}
+{% block page_subtitle %}Browse triaged customer requests and their latest status.{% endblock %}
+
+{% block content %}
+  <section class="panel">
+    <div class="panel-heading">
+      <div>
+        <h2>Ticket history</h2>
+        <p>{{ tickets|length }} {% if tickets|length == 1 %}ticket{% else %}tickets{% endif %} in the queue</p>
+      </div>
+      <a class="inline-link" href="{{ url_for('home') }}#submit-ticket">Submit a ticket →</a>
+    </div>
+    {% if tickets %}
+      <div class="table-wrap">
+        <table class="ticket-table">
+          <thead>
+            <tr>
+              <th>Ticket</th>
+              <th>Customer message</th>
+              <th>Category</th>
+              <th>Priority</th>
+              <th>Sentiment</th>
+              <th>Assigned team</th>
+              <th>Status</th>
+              <th>Created</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for ticket in tickets %}
+              <tr>
+                <td><a class="ticket-link" href="{{ url_for('ticket_detail', ticket_id=ticket.id) }}">#{{ ticket.id }}</a></td>
+                <td class="complaint-cell" title="{{ ticket.ticket_text }}">{{ ticket.ticket_text }}</td>
+                <td>{{ ticket.category or "Uncategorized" }}</td>
+                <td><span class="badge {% if ticket.priority == 'P1' %}priority-p1{% elif ticket.priority == 'P2' %}priority-p2{% elif ticket.priority == 'P3' %}priority-p3{% else %}priority-other{% endif %}">{{ ticket.priority or "Other" }}</span></td>
+                <td><span class="badge {% if ticket.sentiment == 'Positive' %}sentiment-positive{% elif ticket.sentiment == 'Negative' %}sentiment-negative{% else %}sentiment-neutral{% endif %}">{{ ticket.sentiment or "Neutral" }}</span></td>
+                <td>{{ ticket.team or "Unassigned" }}</td>
+                <td><span class="badge status-badge">{{ ticket.status }}</span></td>
+                <td>{{ ticket.created_at }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state">
+        <strong>No tickets yet</strong>
+        New customer requests will appear here after submission.
+      </div>
+    {% endif %}
+  </section>
+{% endblock %}

@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+
+{% block title %}Ticket #{{ ticket_id }} | Support Desk{% endblock %}
+{% block page_title %}Ticket submitted{% endblock %}
+{% block page_subtitle %}Ticket #{{ ticket_id }} was classified and added to the support queue.{% endblock %}
+
+{% block content %}
+  <section class="panel">
+    <div class="panel-heading">
+      <div>
+        <h2>Classification overview</h2>
+        <p>Gemini's assessment and suggested response for this customer message.</p>
+      </div>
+      <a class="inline-link" href="{{ url_for('ticket_detail', ticket_id=ticket_id) }}">Open ticket →</a>
+    </div>
+    <div class="result-grid">
+      <div class="result-card"><span>Category</span><strong>{{ category }}</strong></div>
+      <div class="result-card">
+        <span>Priority</span>
+        <strong><span class="badge {% if priority == 'P1' %}priority-p1{% elif priority == 'P2' %}priority-p2{% else %}priority-p3{% endif %}">{{ priority }}</span></strong>
+      </div>
+      <div class="result-card">
+        <span>Sentiment</span>
+        <strong><span class="badge {% if sentiment == 'Positive' %}sentiment-positive{% elif sentiment == 'Negative' %}sentiment-negative{% else %}sentiment-neutral{% endif %}">{{ sentiment }}</span></strong>
+      </div>
+      <div class="result-card"><span>Assigned team</span><strong>{{ team }}</strong></div>
+    </div>
+
+    <div class="section-heading">
+      <div><h2>Customer message</h2></div>
+    </div>
+    <p class="detail-text">{{ ticket_text }}</p>
+
+    <div class="section-heading">
+      <div><h2>Suggested customer reply</h2></div>
+    </div>
+    <div class="reply-box">{{ reply }}</div>
+
+    <div class="section-heading">
+      <a class="inline-link" href="{{ url_for('tickets') }}">Back to all tickets →</a>
+    </div>
+  </section>
+{% endblock %}
