@@ -10,6 +10,8 @@ from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types
 
+from gemini_retry import retry_gemini_request
+
 
 logger = logging.getLogger(__name__)
 
@@ -205,30 +207,39 @@ def generate_sample_tickets(ticket_count):
     try:
         with genai.Client(
             api_key=api_key,
-            http_options=types.HttpOptions(timeout=90000),
+            http_options=types.HttpOptions(
+                timeout=90000,
+                # Disable SDK retries so the shared helper controls their timing.
+                retry_options=types.HttpRetryOptions(attempts=1),
+            ),
         ) as client:
-            response = client.models.generate_content(
-                model=model,
-                contents=(
-                    f"Generate exactly {ticket_count} distinct synthetic support "
-                    "tickets. Each ticket must include the complaint, its "
-                    "category, priority, sentiment, assigned team, and suggested "
-                    "reply."
+            response = retry_gemini_request(
+                lambda: client.models.generate_content(
+                    model=model,
+                    contents=(
+                        f"Generate exactly {ticket_count} distinct synthetic support "
+                        "tickets. Each ticket must include the complaint, its "
+                        "category, priority, sentiment, assigned team, and suggested "
+                        "reply."
+                    ),
+                    config=types.GenerateContentConfig(
+                        system_instruction=_SYSTEM_INSTRUCTION,
+                        response_mime_type="application/json",
+                        response_schema=_RESPONSE_SCHEMA,
+                        temperature=0.7,
+                        max_output_tokens=8192,
+                    ),
                 ),
-                config=types.GenerateContentConfig(
-                    system_instruction=_SYSTEM_INSTRUCTION,
-                    response_mime_type="application/json",
-                    response_schema=_RESPONSE_SCHEMA,
-                    temperature=0.7,
-                    max_output_tokens=8192,
-                ),
+                logger=logger,
+                operation="sample ticket generation",
             )
     except genai_errors.APIError as error:
         status_code = getattr(error, "code", None) or "unknown"
         status = getattr(error, "status", None) or "unknown"
         detail = getattr(error, "message", None) or "No API error message provided."
         logger.error(
-            "Gemini sample ticket request failed (HTTP %s, status %s): %s",
+            "Gemini sample ticket request failed after retry handling "
+            "(HTTP %s, status %s): %s",
             status_code,
             status,
             _redact_api_key(detail, api_key),

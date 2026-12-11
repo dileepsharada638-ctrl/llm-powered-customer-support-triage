@@ -31,6 +31,9 @@ suggested response.
 
 - **Gemini-powered ticket classification:** Requests structured JSON from the
   configured Gemini model and validates the response before saving it.
+- **Transient API retry handling:** Retries Gemini HTTP 5xx responses up to
+  three times with 2, 4, and 8 second delays. Permanent client errors such as
+  invalid credentials are not retried.
 - **Intent detection:** Classifies tickets as Billing, Refund, Shipping,
   Account, Technical Issue, Product Issue, or General Inquiry.
 - **Priority detection:** Assigns P1, P2, or P3 based on the reported impact.
@@ -47,8 +50,12 @@ suggested response.
   These values are calculated from stored tickets.
 - **Ticket management:** Browse ticket history, view an individual ticket, and
   update its status (Open, In Progress, Resolved, or Closed).
+- **CSV batch upload:** Upload a UTF-8 `.csv` file with `id`, `subject`, and
+  `body` columns. Each valid row uses the existing Gemini classifier; completed
+  IDs are skipped, while previously incomplete tickets are retried and updated
+  in place. The results page reports processed, failed, and skipped rows.
 - **Responsive interface:** Dark dashboard layout with navigation, flash
-  messages, and a loading state for sample generation.
+  messages, and loading feedback for CSV uploads and sample generation.
 
 ## Technology Stack
 
@@ -87,6 +94,9 @@ Flask routes (main.py) ───────► Jinja2 templates + static CSS
   ├── POST /generate-sample-tickets
   │                            └► sample_ticket_generator.py ──► Gemini API
   │
+  ├── POST /upload-csv ────────► CSV validation ─► classifier.py ──► Gemini API
+  │                                              └► database.py
+  │
   └── Ticket operations ──────► database.py ──► support_tickets.db
                                                    │
                          Dashboard analytics ◄─────┘
@@ -95,6 +105,9 @@ Flask routes (main.py) ───────► Jinja2 templates + static CSS
 The database is created beside `database.py` when the Flask application is
 imported or started. Both customer-submitted and generated tickets use the same
 SQLite table. Dashboard statistics are derived from those records.
+CSV source IDs are stored as opaque SHA-256 markers in the existing `ticket_text`
+field to avoid a schema change. The marker is hidden in displayed ticket text
+and supports duplicate-import checks.
 
 ## Project Folder Structure
 
@@ -108,7 +121,10 @@ customer-support-triage/
 ├── classifier.py                # Gemini ticket classification
 ├── sample_ticket_generator.py   # Gemini synthetic ticket generation and validation
 ├── database.py                  # SQLite initialization and ticket operations
+├── gemini_retry.py              # Shared transient Gemini retry policy
 ├── test_database.py             # Manual database CRUD demonstration
+├── test_csv_batch_upload.py     # CSV upload and ticket-route regression tests
+├── test_gemini_retry.py         # Gemini retry and final-error logging tests
 ├── sample_tickets.csv           # Present in the workspace; not used by current routes
 ├── support_tickets.db            # Local runtime database; ignored by Git
 ├── static/
@@ -117,6 +133,7 @@ customer-support-triage/
     ├── base.html
     ├── index.html
     ├── result.html
+    ├── batch_results.html
     ├── tickets.html
     └── ticket_detail.html
 ```
@@ -190,15 +207,35 @@ appropriate deployment configuration for production.
    Tickets** and submit the form. Gemini creates synthetic complaints and their
    classifications; after validation, they are added to the existing queue.
    The form is not submitted automatically on page refresh.
-3. **Review analytics and activity:** The dashboard uses saved database records
+3. **Upload a CSV batch:** In **CSV Batch Upload**, drag in a `.csv` file or
+   choose one with **Browse Files**. Use UTF-8 CSV with these required headers:
+
+   ```csv
+   id,subject,body
+   101,Payment Issue,I was charged twice for my subscription.
+   102,Login Issue,I cannot access my account.
+   103,Delivery Issue,My order has not arrived.
+   ```
+
+   The upload limit is 5 MB. Empty rows, missing required values, and duplicate
+   source IDs with completed classifications are counted as skipped. A prior
+   incomplete ticket is retried and updated in place after successful
+   classification. Malformed rows and Gemini or database errors are counted as
+   failed; valid rows continue processing. The results page shows each row's
+   outcome and classification.
+4. **Review analytics and activity:** The dashboard uses saved database records
    for totals, category distribution, priority distribution, assigned teams,
    and recent tickets.
-4. **Manage tickets:** Open **All Tickets**, select a ticket to view its
+5. **Manage tickets:** Open **All Tickets**, select a ticket to view its
    details, and use the status form to update it.
 
 The included `test_database.py` is a manual CRUD demonstration. It writes and
 updates a record in the application's database, so do not run it against data
-you need to keep.
+you need to keep. The focused CSV, route, and Gemini retry tests can be run with:
+
+```powershell
+python -m unittest -v test_csv_batch_upload test_gemini_retry
+```
 
 ## Example Complaint and Classification
 
@@ -242,6 +279,8 @@ in screenshots.
 - Customer complaint text submitted for classification is sent to Google
   Gemini. Do not send sensitive or regulated data unless permitted by your
   organization's policies and the provider terms.
+- CSV subjects and complaint bodies are also sent to Gemini. Upload only data
+  you are authorized to share with the configured model.
 - SQL operations use parameterized queries. Gemini API diagnostics redact
   recognized API-key patterns before logging.
 - Sample generation asks Gemini for fictional data and rejects email and phone
@@ -257,14 +296,16 @@ in screenshots.
 
 - Classification and generation depend on Gemini availability, network access,
   model access, and quota; output can vary between requests.
+- CSV rows are processed sequentially in the web request, so large batches can
+  take a while; uploads are limited to 5 MB.
 - The category, priority, sentiment, and team rules are fixed in the code.
 - The app uses a local SQLite database and loads the ticket list without
   pagination.
 - There is no user login, role management, audit history, or CSRF protection.
 - `sample_tickets.csv` is present in the workspace but is not imported by the
   current application.
-- The repository includes a manual database demonstration rather than a
-  comprehensive automated test suite.
+- Automated coverage is focused on CSV upload and ticket-route regressions;
+  broader classifier, browser, and production-load testing is not included.
 
 Possible next steps include adding automated tests, authentication and
 authorization, CSRF protection, pagination, configurable triage rules, an

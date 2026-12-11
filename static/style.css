@@ -150,6 +150,39 @@ a:focus-visible, button:focus-visible, textarea:focus-visible, select:focus-visi
 .sample-generator-controls select { display: block; width: 100%; min-height: 42px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: 9px; color: var(--text); background: #0b1323; font-size: 12px; }
 .sample-generate-button { flex: 0 0 auto; }
 .sample-generate-button:disabled { cursor: wait; filter: saturate(.7); opacity: .8; transform: none; }
+.csv-upload-panel code { color: #c7b5ff; font-size: .95em; }
+.csv-drop-zone { display: flex; min-height: 210px; flex-direction: column; align-items: center; justify-content: center; gap: 9px; padding: 22px; border: 1px dashed rgba(151, 124, 255, .42); border-radius: 12px; color: #aab6cd; background: rgba(99, 81, 175, .055); text-align: center; transition: border-color .16s ease, background .16s ease; }
+.csv-drop-zone.is-dragging { border-color: #b29aff; background: rgba(132, 100, 255, .14); }
+.csv-drop-zone > svg { width: 31px; height: 31px; margin-bottom: 3px; fill: none; stroke: #aa91ff; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.6; }
+.csv-drop-zone strong { color: #e5eaff; font-size: 13px; }
+.csv-drop-zone > span { font-size: 10px; }
+.csv-file-input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); clip-path: inset(50%); white-space: nowrap; }
+.csv-browse-button { min-height: 36px; margin-top: 3px; padding: 0 15px; border: 1px solid rgba(151, 124, 255, .36); border-radius: 8px; color: #ded5ff; background: rgba(123, 92, 255, .13); font-size: 10px; font-weight: 700; cursor: pointer; }
+.csv-browse-button:hover { border-color: #9c7dff; background: rgba(123, 92, 255, .22); }
+.csv-file-name { max-width: 100%; overflow-wrap: anywhere; color: #aebbd2; }
+.csv-validation-message { min-height: 0; margin: 0; color: #ff9aab; font-size: 11px; }
+.csv-validation-message.has-error { margin-top: 9px; }
+.csv-upload-footer { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-top: 12px; }
+.csv-upload-footer .helper-text { margin: 0; }
+.csv-upload-button { flex: 0 0 auto; }
+.csv-upload-button:disabled { cursor: wait; filter: saturate(.7); opacity: .8; transform: none; }
+.csv-format-example { margin-top: 17px; color: #929fba; font-size: 11px; }
+.csv-format-example summary { width: fit-content; color: #bba8ff; cursor: pointer; }
+.csv-format-example pre { overflow-x: auto; margin: 10px 0 0; padding: 13px; border: 1px solid var(--border); border-radius: 8px; color: #c4d2ec; background: #0a1221; font-size: 10px; line-height: 1.6; }
+.batch-summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 17px; }
+.batch-count-card { padding: 16px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface-raised); }
+.batch-count-card span { display: block; color: #98a6bf; font-size: 10px; }
+.batch-count-card strong { display: block; margin-top: 6px; color: #f0f3ff; font-size: 22px; }
+.batch-count-card.count-processed strong { color: #72e3b7; }
+.batch-count-card.count-failed strong { color: #ff9aab; }
+.batch-count-card.count-skipped strong { color: #ffd27b; }
+.batch-results-table { min-width: 1120px; }
+.batch-results-table td { vertical-align: top; }
+.batch-results-table .batch-reply { min-width: 200px; max-width: 320px; color: #abb7cd; line-height: 1.5; white-space: normal; }
+.batch-results-table .batch-message { min-width: 180px; max-width: 260px; color: #8896af; line-height: 1.5; white-space: normal; }
+.batch-status-processed { color: #72e3b7; border-color: rgba(66, 214, 160, .2); background: rgba(66, 214, 160, .08); }
+.batch-status-failed { color: #ff9aab; border-color: rgba(255, 113, 135, .2); background: rgba(255, 113, 135, .08); }
+.batch-status-skipped { color: #ffd27b; border-color: rgba(255, 201, 107, .2); background: rgba(255, 201, 107, .08); }
 .inline-link { color: #bdabff; text-decoration: none; }
 .inline-link:hover { color: white; }
 
@@ -198,6 +231,11 @@ a:focus-visible, button:focus-visible, textarea:focus-visible, select:focus-visi
   .legend { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .form-grid { grid-template-columns: minmax(0, 1fr); }
   .submit-button { width: 100%; }
+  .csv-upload-footer { align-items: stretch; flex-direction: column; }
+  .csv-upload-button { width: 100%; }
+  .batch-summary-grid { gap: 8px; }
+  .batch-count-card { padding: 12px; }
+  .batch-count-card strong { font-size: 19px; }
   .sample-generator-controls { align-items: stretch; flex-direction: column; }
   .sample-generator-controls .field { width: 100%; }
   .section-heading { align-items: flex-start; flex-direction: column; }

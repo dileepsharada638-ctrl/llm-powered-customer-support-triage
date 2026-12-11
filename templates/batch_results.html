@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+
+{% block title %}CSV Batch Results | Support Desk{% endblock %}
+{% block page_title %}CSV batch results{% endblock %}
+{% block page_subtitle %}Review processed, failed, and skipped rows from your upload.{% endblock %}
+
+{% block content %}
+  <section class="batch-summary-grid" aria-label="CSV upload summary">
+    <article class="batch-count-card count-processed">
+      <span>Successfully processed</span>
+      <strong>{{ processed_count }}</strong>
+    </article>
+    <article class="batch-count-card count-failed">
+      <span>Failed</span>
+      <strong>{{ failed_count }}</strong>
+    </article>
+    <article class="batch-count-card count-skipped">
+      <span>Skipped</span>
+      <strong>{{ skipped_count }}</strong>
+    </article>
+  </section>
+
+  <section class="panel">
+    <div class="panel-heading">
+      <div>
+        <h2>Row-by-row results</h2>
+        <p>Successfully classified tickets are available in the existing queue.</p>
+      </div>
+      <a class="inline-link" href="{{ url_for('tickets') }}">View all tickets →</a>
+    </div>
+    <div class="table-wrap">
+      <table class="ticket-table batch-results-table">
+        <thead>
+          <tr>
+            <th>CSV ID</th>
+            <th>Ticket</th>
+            <th>Subject</th>
+            <th>Result</th>
+            <th>Category</th>
+            <th>Priority</th>
+            <th>Sentiment</th>
+            <th>Assigned team</th>
+            <th>Suggested reply</th>
+            <th>Details</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in results %}
+            <tr>
+              <td>{{ item.source_id or "—" }}</td>
+              <td>
+                {% if item.ticket_id %}
+                  <a class="ticket-link" href="{{ url_for('ticket_detail', ticket_id=item.ticket_id) }}">#{{ item.ticket_id }}</a>
+                {% else %}
+                  —
+                {% endif %}
+              </td>
+              <td>{{ item.subject or "—" }}</td>
+              <td>
+                <span class="badge batch-status-{{ item.status|lower }}">{{ item.status }}</span>
+                <div class="batch-message">CSV row {{ item.row_number }}</div>
+              </td>
+              <td>{{ item.category or "—" }}</td>
+              <td>
+                {% if item.priority %}
+                  <span class="badge {% if item.priority == 'P1' %}priority-p1{% elif item.priority == 'P2' %}priority-p2{% else %}priority-p3{% endif %}">{{ item.priority }}</span>
+                {% else %}
+                  —
+                {% endif %}
+              </td>
+              <td>
+                {% if item.sentiment %}
+                  <span class="badge {% if item.sentiment == 'Positive' %}sentiment-positive{% elif item.sentiment == 'Negative' %}sentiment-negative{% else %}sentiment-neutral{% endif %}">{{ item.sentiment }}</span>
+                {% else %}
+                  —
+                {% endif %}
+              </td>
+              <td>{{ item.team or "—" }}</td>
+              <td class="batch-reply">{{ item.reply or "—" }}</td>
+              <td class="batch-message">{{ item.message }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="section-heading">
+    <a class="inline-link" href="{{ url_for('home') }}#csv-batch-upload">← Return to dashboard</a>
+  </div>
+{% endblock %}

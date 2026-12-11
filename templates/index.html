@@ -223,6 +223,41 @@
     </form>
   </section>
 
+  <section class="panel form-panel csv-upload-panel" id="csv-batch-upload">
+    <div class="panel-heading">
+      <div>
+        <h2>CSV Batch Upload</h2>
+        <p>Upload a CSV with <code>id</code>, <code>subject</code>, and <code>body</code> columns.</p>
+      </div>
+    </div>
+    <form id="csv-upload-form" action="{{ url_for('upload_csv') }}" method="post" enctype="multipart/form-data">
+      <div class="csv-drop-zone" id="csv-drop-zone" aria-label="CSV file drop area">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5"/><path d="M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg>
+        <strong>Drop your CSV file here</strong>
+        <span>UTF-8 .csv files only</span>
+        <input class="csv-file-input" id="csv_file" name="csv_file" type="file" accept=".csv,text/csv">
+        <button class="csv-browse-button" id="csv-browse-button" type="button">Browse Files</button>
+        <span class="csv-file-name" id="csv-file-name" aria-live="polite">No file selected</span>
+      </div>
+      <p class="csv-validation-message" id="csv-validation-message" role="alert"></p>
+      <div class="csv-upload-footer">
+        <p class="helper-text" id="csv-upload-status" aria-live="polite">
+          Each valid row is classified with Gemini and saved to the existing ticket queue.
+        </p>
+        <button class="submit-button csv-upload-button" id="csv-upload-button" type="submit">
+          <span>Upload and Process</span>
+        </button>
+      </div>
+    </form>
+    <details class="csv-format-example">
+      <summary>View the required CSV format</summary>
+      <pre><code>id,subject,body
+101,Payment Issue,I was charged twice for my subscription.
+102,Login Issue,I cannot access my account.
+103,Delivery Issue,My order has not arrived.</code></pre>
+    </details>
+  </section>
+
   <section class="panel form-panel sample-generator">
     <div class="panel-heading">
       <div>
@@ -260,5 +295,93 @@
       document.getElementById("generation-status").textContent =
         "Gemini is generating and validating your synthetic tickets. Please wait.";
     });
+
+    (function () {
+      var form = document.getElementById("csv-upload-form");
+      var fileInput = document.getElementById("csv_file");
+      var dropZone = document.getElementById("csv-drop-zone");
+      var fileName = document.getElementById("csv-file-name");
+      var validationMessage = document.getElementById("csv-validation-message");
+      var statusMessage = document.getElementById("csv-upload-status");
+      var uploadButton = document.getElementById("csv-upload-button");
+
+      function showValidation(message) {
+        validationMessage.textContent = message;
+        validationMessage.classList.toggle("has-error", Boolean(message));
+      }
+
+      function setSelectedFile(file) {
+        if (!file || !file.name.toLowerCase().endsWith(".csv")) {
+          fileInput.value = "";
+          fileName.textContent = "No file selected";
+          showValidation("Please choose a file with a .csv extension.");
+          return false;
+        }
+
+        fileName.textContent = file.name;
+        showValidation("");
+        return true;
+      }
+
+      document.getElementById("csv-browse-button").addEventListener("click", function () {
+        fileInput.click();
+      });
+
+      fileInput.addEventListener("change", function () {
+        if (fileInput.files.length) {
+          setSelectedFile(fileInput.files[0]);
+        } else {
+          fileName.textContent = "No file selected";
+          showValidation("");
+        }
+      });
+
+      ["dragenter", "dragover"].forEach(function (eventName) {
+        dropZone.addEventListener(eventName, function (event) {
+          event.preventDefault();
+          dropZone.classList.add("is-dragging");
+        });
+      });
+
+      ["dragleave", "drop"].forEach(function (eventName) {
+        dropZone.addEventListener(eventName, function (event) {
+          event.preventDefault();
+          dropZone.classList.remove("is-dragging");
+        });
+      });
+
+      dropZone.addEventListener("drop", function (event) {
+        var files = event.dataTransfer.files;
+        if (files.length !== 1) {
+          fileInput.value = "";
+          fileName.textContent = "No file selected";
+          showValidation("Drop one CSV file at a time.");
+          return;
+        }
+        if (!setSelectedFile(files[0])) {
+          return;
+        }
+        var transfer = new DataTransfer();
+        transfer.items.add(files[0]);
+        fileInput.files = transfer.files;
+      });
+
+      form.addEventListener("submit", function (event) {
+        if (!fileInput.files.length) {
+          event.preventDefault();
+          showValidation("Choose a CSV file before uploading.");
+          return;
+        }
+        if (!setSelectedFile(fileInput.files[0])) {
+          event.preventDefault();
+          return;
+        }
+        uploadButton.disabled = true;
+        uploadButton.setAttribute("aria-busy", "true");
+        uploadButton.querySelector("span").textContent = "Processing CSV...";
+        statusMessage.textContent =
+          "Gemini is classifying valid rows. This may take a little while.";
+      });
+    })();
   </script>
 {% endblock %}

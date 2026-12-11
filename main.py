@@ -1,5 +1,7 @@
 """Flask application for customer support ticket triage."""
 
+import csv
+import io
 import os
 import secrets
 import sqlite3
@@ -20,9 +22,13 @@ from dotenv import load_dotenv
 from classifier import TicketClassificationError, classify_ticket
 from database import (
     add_ticket,
+    display_ticket_text,
+    format_csv_ticket_text,
+    get_csv_ticket_by_source_id,
     get_all_tickets,
     get_ticket_by_id,
     initialize_db,
+    update_csv_ticket_classification,
     update_ticket_status,
 )
 from sample_ticket_generator import (
@@ -66,11 +72,105 @@ _CATEGORY_COLORS = (
     "#ec4899",
     "#a3e635",
 )
+_CSV_REQUIRED_COLUMNS = {"id", "subject", "body"}
+_MAX_CSV_UPLOAD_BYTES = 5 * 1024 * 1024
+
+
+class CsvUploadError(Exception):
+    """Raised when an uploaded CSV cannot be safely read or validated."""
+
+
+def _read_csv_upload(upload):
+    """Read a small UTF-8 CSV and validate its header before row processing."""
+    if upload is None or not upload.filename:
+        raise CsvUploadError("Choose a CSV file to upload.")
+    if os.path.splitext(upload.filename)[1].lower() != ".csv":
+        raise CsvUploadError("Only files with a .csv extension are accepted.")
+
+    content = upload.stream.read(_MAX_CSV_UPLOAD_BYTES + 1)
+    if len(content) > _MAX_CSV_UPLOAD_BYTES:
+        raise CsvUploadError("The CSV file must be 5 MB or smaller.")
+    if not content.strip():
+        raise CsvUploadError("The selected CSV file is empty.")
+
+    try:
+        csv_text = content.decode("utf-8-sig")
+    except UnicodeDecodeError as error:
+        raise CsvUploadError("The CSV file must use UTF-8 text encoding.") from error
+
+    try:
+        reader = csv.reader(io.StringIO(csv_text, newline=""), strict=True)
+        raw_headers = next(reader, None)
+        if not raw_headers:
+            raise CsvUploadError("The CSV file is missing its header row.")
+
+        headers = [header.strip().casefold() for header in raw_headers]
+        if any(not header for header in headers):
+            raise CsvUploadError("The CSV header contains an empty column name.")
+        if len(headers) != len(set(headers)):
+            raise CsvUploadError("The CSV header contains duplicate column names.")
+
+        missing_columns = _CSV_REQUIRED_COLUMNS.difference(headers)
+        if missing_columns:
+            missing = ", ".join(sorted(missing_columns))
+            raise CsvUploadError(f"The CSV is missing required columns: {missing}.")
+
+        rows = [(reader.line_num, row) for row in reader]
+    except csv.Error as error:
+        raise CsvUploadError("The CSV file is malformed and could not be read.") from error
+
+    if not rows:
+        raise CsvUploadError("The CSV contains a header but no ticket rows.")
+
+    return headers, rows
+
+
+def _csv_result_row(
+    row_number,
+    source_id="",
+    subject="",
+    status="Skipped",
+    message="",
+    ticket_id=None,
+    classification=None,
+):
+    """Build a consistent result item for the batch results template."""
+    classification = classification or {}
+    return {
+        "row_number": row_number,
+        "source_id": source_id[:128],
+        "subject": subject,
+        "status": status,
+        "message": message,
+        "ticket_id": ticket_id,
+        "category": classification.get("category", ""),
+        "priority": classification.get("priority", ""),
+        "sentiment": classification.get("sentiment", ""),
+        "team": classification.get("team", ""),
+        "reply": classification.get("reply", ""),
+    }
+
+
+def _csv_ticket_has_classification(ticket):
+    """Return whether a stored CSV ticket has every classification field."""
+    return all(
+        isinstance(value, str) and value.strip()
+        for value in ticket[1:]
+    )
+
+
+def _csv_ticket_classification(ticket):
+    """Map stored CSV classification values to result-template fields."""
+    return dict(
+        zip(("category", "priority", "sentiment", "team", "reply"), ticket[1:])
+    )
 
 
 def _ticket_to_dict(ticket):
     """Convert a database row into named fields for use in templates."""
-    return dict(zip(_TICKET_FIELDS, ticket))
+    ticket_data = dict(zip(_TICKET_FIELDS, ticket))
+    ticket_data["ticket_text"] = display_ticket_text(ticket_data["ticket_text"])
+    return ticket_data
 
 
 def _build_dashboard_data(ticket_rows):
@@ -159,6 +259,285 @@ def home():
         }
 
     return render_template("index.html", **dashboard_data)
+
+
+@app.post("/upload-csv")
+def upload_csv():
+    """Classify and save valid CSV complaints independently, reporting each result."""
+    try:
+        headers, rows = _read_csv_upload(request.files.get("csv_file"))
+    except CsvUploadError as error:
+        flash(str(error), "error")
+        return redirect(url_for("home"))
+
+    processed_count = 0
+    failed_count = 0
+    skipped_count = 0
+    seen_source_ids = set()
+    results = []
+
+    for row_number, values in rows:
+        if not values or all(not value.strip() for value in values):
+            skipped_count += 1
+            results.append(
+                _csv_result_row(
+                    row_number,
+                    status="Skipped",
+                    message="Empty row.",
+                )
+            )
+            continue
+
+        if len(values) != len(headers):
+            failed_count += 1
+            id_index = headers.index("id")
+            subject_index = headers.index("subject")
+            source_id = values[id_index].strip() if len(values) > id_index else ""
+            subject = values[subject_index].strip() if len(values) > subject_index else ""
+            results.append(
+                _csv_result_row(
+                    row_number,
+                    source_id=source_id.strip(),
+                    subject=subject.strip(),
+                    status="Failed",
+                    message="The row has a different number of values than the header.",
+                )
+            )
+            continue
+
+        row = dict(zip(headers, values))
+        source_id = row["id"].strip()
+        subject = row["subject"].strip()
+        body = row["body"].strip()
+
+        missing_values = [
+            field
+            for field, value in (("id", source_id), ("subject", subject), ("body", body))
+            if not value
+        ]
+        if missing_values:
+            skipped_count += 1
+            results.append(
+                _csv_result_row(
+                    row_number,
+                    source_id=source_id,
+                    subject=subject,
+                    message=f"Missing required value(s): {', '.join(missing_values)}.",
+                )
+            )
+            continue
+
+        if len(source_id) > 128 or any(ord(character) < 32 for character in source_id):
+            failed_count += 1
+            results.append(
+                _csv_result_row(
+                    row_number,
+                    source_id=source_id,
+                    subject=subject,
+                    status="Failed",
+                    message="The CSV ID is invalid or too long.",
+                )
+            )
+            continue
+
+        if source_id in seen_source_ids:
+            skipped_count += 1
+            results.append(
+                _csv_result_row(
+                    row_number,
+                    source_id=source_id,
+                    subject=subject,
+                    message="Duplicate CSV ID in this file.",
+                )
+            )
+            continue
+        seen_source_ids.add(source_id)
+
+        try:
+            existing_ticket = get_csv_ticket_by_source_id(source_id)
+        except sqlite3.Error:
+            app.logger.exception("Could not check the CSV ID on row %s.", row_number)
+            failed_count += 1
+            results.append(
+                _csv_result_row(
+                    row_number,
+                    source_id=source_id,
+                    subject=subject,
+                    status="Failed",
+                    message="Could not check for duplicate IDs due to a database error.",
+                )
+            )
+            continue
+
+        if existing_ticket is not None and _csv_ticket_has_classification(
+            existing_ticket
+        ):
+            skipped_count += 1
+            results.append(
+                _csv_result_row(
+                    row_number,
+                    source_id=source_id,
+                    subject=subject,
+                    message="This CSV ID has already been classified and saved.",
+                    ticket_id=existing_ticket[0],
+                    classification=_csv_ticket_classification(existing_ticket),
+                )
+            )
+            continue
+
+        complaint = f"Subject: {subject}\n\n{body}"
+        try:
+            classification = classify_ticket(complaint)
+        except TicketClassificationError as error:
+            app.logger.warning(
+                "Gemini classification failed for CSV row %s (%s).",
+                row_number,
+                type(error).__name__,
+            )
+            failed_count += 1
+            results.append(
+                _csv_result_row(
+                    row_number,
+                    source_id=source_id,
+                    subject=subject,
+                    status="Failed",
+                    message=str(error),
+                )
+            )
+            continue
+
+        stored_text = format_csv_ticket_text(source_id, subject, body)
+
+        if existing_ticket is not None:
+            try:
+                updated = update_csv_ticket_classification(
+                    existing_ticket[0],
+                    stored_text,
+                    classification,
+                )
+            except sqlite3.Error:
+                app.logger.exception(
+                    "Could not update the incomplete CSV ticket on row %s.",
+                    row_number,
+                )
+                failed_count += 1
+                results.append(
+                    _csv_result_row(
+                        row_number,
+                        source_id=source_id,
+                        subject=subject,
+                        status="Failed",
+                        message="The existing ticket could not be updated.",
+                    )
+                )
+                continue
+
+            if not updated:
+                try:
+                    latest_ticket = get_csv_ticket_by_source_id(source_id)
+                except sqlite3.Error:
+                    app.logger.exception(
+                        "Could not recheck the CSV ticket on row %s.",
+                        row_number,
+                    )
+                    failed_count += 1
+                    results.append(
+                        _csv_result_row(
+                            row_number,
+                            source_id=source_id,
+                            subject=subject,
+                            status="Failed",
+                            message="Could not verify the existing ticket after updating.",
+                        )
+                    )
+                    continue
+
+                if latest_ticket is not None and _csv_ticket_has_classification(
+                    latest_ticket
+                ):
+                    skipped_count += 1
+                    results.append(
+                        _csv_result_row(
+                            row_number,
+                            source_id=source_id,
+                            subject=subject,
+                            message="This CSV ID has already been classified and saved.",
+                            ticket_id=latest_ticket[0],
+                            classification=_csv_ticket_classification(latest_ticket),
+                        )
+                    )
+                else:
+                    failed_count += 1
+                    results.append(
+                        _csv_result_row(
+                            row_number,
+                            source_id=source_id,
+                            subject=subject,
+                            status="Failed",
+                            message="The existing incomplete ticket could not be updated.",
+                        )
+                    )
+                continue
+
+            ticket_id = existing_ticket[0]
+            saved_message = "Previously incomplete ticket was classified and updated."
+        else:
+            try:
+                ticket_id = add_ticket(
+                    stored_text,
+                    classification,
+                    csv_source_id=source_id,
+                )
+            except sqlite3.Error:
+                app.logger.exception(
+                    "Could not save the CSV ticket on row %s.",
+                    row_number,
+                )
+                failed_count += 1
+                results.append(
+                    _csv_result_row(
+                        row_number,
+                        source_id=source_id,
+                        subject=subject,
+                        status="Failed",
+                        message="The ticket could not be saved to the database.",
+                    )
+                )
+                continue
+
+            if ticket_id is None:
+                skipped_count += 1
+                results.append(
+                    _csv_result_row(
+                        row_number,
+                        source_id=source_id,
+                        subject=subject,
+                        message="This CSV ID was imported by another request.",
+                    )
+                )
+                continue
+            saved_message = "Ticket classified and saved."
+
+        processed_count += 1
+        results.append(
+            _csv_result_row(
+                row_number,
+                source_id=source_id,
+                subject=subject,
+                status="Processed",
+                message=saved_message,
+                ticket_id=ticket_id,
+                classification=classification,
+            )
+        )
+
+    return render_template(
+        "batch_results.html",
+        results=results,
+        processed_count=processed_count,
+        failed_count=failed_count,
+        skipped_count=skipped_count,
+    )
 
 
 @app.post("/generate-sample-tickets")

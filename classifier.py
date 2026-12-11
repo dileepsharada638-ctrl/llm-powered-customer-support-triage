@@ -10,6 +10,8 @@ from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types
 
+from gemini_retry import retry_gemini_request
+
 
 logger = logging.getLogger(__name__)
 
@@ -138,24 +140,36 @@ def classify_ticket(ticket_text):
         )
 
     try:
-        with genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=30000)) as client:
-            response = client.models.generate_content(
-                model=model,
-                contents="Customer complaint:\n" + ticket_text.strip(),
-                config=types.GenerateContentConfig(
-                    system_instruction=_SYSTEM_INSTRUCTION,
-                    response_mime_type="application/json",
-                    response_schema=_RESPONSE_SCHEMA,
-                    temperature=0.1,
-                    max_output_tokens=512,
+        with genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(
+                timeout=30000,
+                # Disable SDK retries so the shared helper controls their timing.
+                retry_options=types.HttpRetryOptions(attempts=1),
+            )
+        ) as client:
+            response = retry_gemini_request(
+                lambda: client.models.generate_content(
+                    model=model,
+                    contents="Customer complaint:\n" + ticket_text.strip(),
+                    config=types.GenerateContentConfig(
+                        system_instruction=_SYSTEM_INSTRUCTION,
+                        response_mime_type="application/json",
+                        response_schema=_RESPONSE_SCHEMA,
+                        temperature=0.1,
+                        max_output_tokens=512,
+                    ),
                 ),
+                logger=logger,
+                operation="ticket classification",
             )
     except genai_errors.APIError as error:
         status_code = getattr(error, "code", None) or "unknown"
         status = getattr(error, "status", None) or "unknown"
         detail = getattr(error, "message", None) or "No API error message provided."
         logger.error(
-            "Gemini API request failed (HTTP %s, status %s): %s",
+            "Gemini classification request failed after retry handling "
+            "(HTTP %s, status %s): %s",
             status_code,
             status,
             _redact_api_key(detail, api_key),
